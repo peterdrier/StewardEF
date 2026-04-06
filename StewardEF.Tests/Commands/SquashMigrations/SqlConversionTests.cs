@@ -2,6 +2,7 @@ namespace StewardEF.Tests.Commands.SquashMigrations;
 
 using Shouldly;
 using StewardEF.Commands;
+using StewardEF.Services;
 
 /// <summary>
 /// Tests for SQL conversion functionality added to handle rename operations
@@ -647,7 +648,7 @@ namespace TestProject.Migrations
         File.WriteAllText(projectFile, "<Project></Project>");
 
         // Act
-        var result = SquashMigrationsCommand.FindProjectFile(_testDirectory);
+        var result = MigrationFileManager.FindProjectFile(_testDirectory);
 
         // Assert
         result.ShouldNotBeNull();
@@ -665,7 +666,7 @@ namespace TestProject.Migrations
         File.WriteAllText(projectFile, "<Project></Project>");
 
         // Act
-        var result = SquashMigrationsCommand.FindProjectFile(migrationsDir);
+        var result = MigrationFileManager.FindProjectFile(migrationsDir);
 
         // Assert
         result.ShouldNotBeNull();
@@ -683,7 +684,7 @@ namespace TestProject.Migrations
         File.WriteAllText(testProject, "<Project></Project>");
 
         // Act
-        var result = SquashMigrationsCommand.FindProjectFile(_testDirectory);
+        var result = MigrationFileManager.FindProjectFile(_testDirectory);
 
         // Assert
         result.ShouldNotBeNull();
@@ -696,7 +697,7 @@ namespace TestProject.Migrations
         // Arrange - empty directory with no .csproj files
 
         // Act
-        var result = SquashMigrationsCommand.FindProjectFile(_testDirectory);
+        var result = MigrationFileManager.FindProjectFile(_testDirectory);
 
         // Assert
         result.ShouldBeNull();
@@ -713,7 +714,7 @@ namespace TestProject.Migrations
         File.WriteAllText(otherProject, "<Project></Project>");
 
         // Act
-        var result = SquashMigrationsCommand.FindProjectFile(_testDirectory, explicitProject);
+        var result = MigrationFileManager.FindProjectFile(_testDirectory, explicitProject);
 
         // Assert
         result.ShouldNotBeNull();
@@ -727,7 +728,7 @@ namespace TestProject.Migrations
         var invalidPath = Path.Combine(_testDirectory, "DoesNotExist.csproj");
 
         // Act
-        var result = SquashMigrationsCommand.FindProjectFile(_testDirectory, invalidPath);
+        var result = MigrationFileManager.FindProjectFile(_testDirectory, invalidPath);
 
         // Assert
         result.ShouldBeNull();
@@ -756,7 +757,7 @@ namespace TestProject.Migrations
 }");
 
         // Act
-        var result = SquashMigrationsCommand.ExtractMigrationId(designerFile);
+        var result = MigrationFileManager.ExtractMigrationId(designerFile);
 
         // Assert
         result.ShouldNotBeNull();
@@ -778,7 +779,7 @@ namespace TestProject.Migrations
 }");
 
         // Act
-        var result = SquashMigrationsCommand.ExtractMigrationId(designerFile);
+        var result = MigrationFileManager.ExtractMigrationId(designerFile);
 
         // Assert
         result.ShouldNotBeNull();
@@ -792,7 +793,7 @@ namespace TestProject.Migrations
         var nonExistentFile = Path.Combine(_testDirectory, "DoesNotExist.Designer.cs");
 
         // Act
-        var result = SquashMigrationsCommand.ExtractMigrationId(nonExistentFile);
+        var result = MigrationFileManager.ExtractMigrationId(nonExistentFile);
 
         // Assert
         result.ShouldBeNull();
@@ -815,7 +816,7 @@ namespace TestProject.Migrations
 }");
 
         // Act
-        var result = SquashMigrationsCommand.ExtractMigrationId(designerFile);
+        var result = MigrationFileManager.ExtractMigrationId(designerFile);
 
         // Assert
         result.ShouldBeNull();
@@ -833,7 +834,7 @@ partial class Add_User_Table
 }");
 
         // Act
-        var result = SquashMigrationsCommand.ExtractMigrationId(designerFile);
+        var result = MigrationFileManager.ExtractMigrationId(designerFile);
 
         // Assert
         result.ShouldNotBeNull();
@@ -853,7 +854,7 @@ CREATE TABLE users (id INT);
 COMMIT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -870,7 +871,7 @@ CREATE TABLE users (id INT);
 COMMIT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -887,7 +888,7 @@ CREATE TABLE users (id INT);
 COMMIT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -909,7 +910,7 @@ END $EF$;
 CREATE TABLE myschema.users (id INT);";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert - The EF preamble should be removed, but the actual table creation preserved
         result.ShouldNotContain("DO $EF$");
@@ -927,7 +928,7 @@ INSERT INTO __EFMigrationsHistory (migration_id, product_version)
 VALUES ('20231201000000_InitialCreate', '8.0.0');";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -945,7 +946,7 @@ INSERT INTO my_schema.""__EFMigrationsHistory"" (migration_id, product_version)
 VALUES ('20231201000000_InitialCreate', '10.0.0');";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE my_schema.users");
@@ -963,7 +964,7 @@ DELETE FROM __EFMigrationsHistory
 WHERE migration_id = '20231201000000_InitialCreate';";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("DROP TABLE users");
@@ -981,7 +982,7 @@ DELETE FROM my_schema.""__EFMigrationsHistory""
 WHERE migration_id = '20231201000000_InitialCreate';";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("DROP TABLE my_schema.users");
@@ -1016,7 +1017,7 @@ VALUES ('20250824024911_InitialCreate', '10.0.0');
 COMMIT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldNotContain("START TRANSACTION");
@@ -1052,7 +1053,7 @@ VALUES (N'20231201000000_Init', N'8.0.0');
 COMMIT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldNotContain("BEGIN TRANSACTION");
@@ -1073,7 +1074,7 @@ CREATE TABLE users (id INT);
 commit;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -1094,7 +1095,7 @@ ALTER TABLE users ADD COLUMN email TEXT;
 COMMIT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -1114,7 +1115,7 @@ COMMIT;";
 ALTER TABLE users ADD COLUMN email TEXT;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert - Should not have more than 2 consecutive newlines
         result.ShouldNotContain("\n\n\n");
@@ -1131,7 +1132,7 @@ CREATE TABLE users (id INT);
 ";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldBe("CREATE TABLE users (id INT);");
@@ -1145,7 +1146,7 @@ CREATE TABLE users (id INT);
 DELETE FROM orders WHERE user_id = 1;";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("DELETE FROM users");
@@ -1160,7 +1161,7 @@ DELETE FROM orders WHERE user_id = 1;";
 INSERT INTO roles (id, name) VALUES (1, 'admin');";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("INSERT INTO users");
@@ -1174,7 +1175,7 @@ INSERT INTO roles (id, name) VALUES (1, 'admin');";
         var sql = "";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldBe("");
@@ -1187,7 +1188,7 @@ INSERT INTO roles (id, name) VALUES (1, 'admin');";
         var sql = "   \n\n   ";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldBe("");
@@ -1202,7 +1203,7 @@ CREATE TABLE users (id INT);
    COMMIT;   ";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldContain("CREATE TABLE users");
@@ -1223,7 +1224,7 @@ CREATE TABLE users (id INT);
 CREATE TABLE my_schema.users (id INT);";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldNotContain("__EFMigrationsHistory");
@@ -1244,7 +1245,7 @@ CREATE TABLE my_schema.users (id INT);";
 CREATE TABLE [Users] (Id INT);";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldNotContain("__EFMigrationsHistory");
@@ -1265,7 +1266,7 @@ END $EF$;
 CREATE TABLE my_schema.users (id INT);";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert
         result.ShouldNotContain("DO $EF$");
@@ -1309,7 +1310,7 @@ CREATE TABLE my_schema.users (
 );";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert - All preambles should be removed
         result.ShouldNotContain("DO $EF$");
@@ -1330,7 +1331,7 @@ CREATE TABLE my_schema.users (
 CREATE TABLE custom_schema.my_table (id INT);";
 
         // Act
-        var result = SquashMigrationsCommand.SanitizeEfGeneratedSql(sql);
+        var result = MigrationFileManager.SanitizeEfGeneratedSql(sql);
 
         // Assert - User's schema creation should be preserved
         result.ShouldContain("CREATE SCHEMA IF NOT EXISTS custom_schema");
