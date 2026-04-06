@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -77,12 +78,31 @@ try
 
     using (dbContext)
     {
-        // 4. Get design-time services
-        var designTimeServices = ((IInfrastructure<IServiceProvider>)dbContext).Instance;
-        var differ = designTimeServices.GetRequiredService<IMigrationsModelDiffer>();
-        var codeGenerator = designTimeServices.GetRequiredService<IMigrationsCodeGenerator>();
+        // 4. Get the runtime service provider (has IMigrationsModelDiffer)
+        var runtimeServices = ((IInfrastructure<IServiceProvider>)dbContext).Instance;
+        var differ = runtimeServices.GetRequiredService<IMigrationsModelDiffer>();
 
-        // 5. Load the target migration's model via BuildTargetModel
+        // 5. Build design-time services (has IMigrationsCodeGenerator)
+        // The code generator is design-time only and not in the runtime service provider.
+        var designTimeServices = new ServiceCollection();
+        // Copy runtime services needed by the design-time layer
+        designTimeServices.AddEntityFrameworkDesignTimeServices();
+        // Add provider-specific design-time services by looking for IDesignTimeServices on the provider assembly
+        var providerAssembly = runtimeServices.GetRequiredService<IDatabaseProvider>().GetType().Assembly;
+        var designTimeServicesType = providerAssembly.GetTypes()
+            .FirstOrDefault(t => typeof(IDesignTimeServices).IsAssignableFrom(t) && !t.IsAbstract);
+        if (designTimeServicesType != null)
+        {
+            var providerDesignTimeServices = (IDesignTimeServices)Activator.CreateInstance(designTimeServicesType)!;
+            providerDesignTimeServices.ConfigureDesignTimeServices(designTimeServices);
+        }
+        // Also register the DbContext options so the code generator knows the provider
+        designTimeServices.AddSingleton(dbContext.GetType(), dbContext);
+        designTimeServices.AddSingleton<DbContext>(dbContext);
+        var designTimeSp = designTimeServices.BuildServiceProvider();
+        var codeGenerator = designTimeSp.GetRequiredService<IMigrationsCodeGenerator>();
+
+        // 6. Load the target migration's model via BuildTargetModel
         var migration = (Migration)Activator.CreateInstance(migrationType)!;
         var buildTargetModel = migrationType.GetMethod("BuildTargetModel",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
@@ -92,15 +112,15 @@ try
         buildTargetModel.Invoke(migration, new object[] { modelBuilder });
         var targetModel = modelBuilder.FinalizeModel();
 
-        // Need to set the model's relational model via IModelRuntimeInitializer
-        var runtimeInitializer = designTimeServices.GetRequiredService<IModelRuntimeInitializer>();
+        // Initialize the relational model
+        var runtimeInitializer = runtimeServices.GetRequiredService<IModelRuntimeInitializer>();
         targetModel = (IModel)runtimeInitializer.Initialize(targetModel);
 
-        // 6. Generate operations
+        // 7. Generate operations
         var upOperations = differ.GetDifferences(null, targetModel.GetRelationalModel());
         var downOperations = differ.GetDifferences(targetModel.GetRelationalModel(), null);
 
-        // 7. Generate C# code
+        // 8. Generate C# code
         var upCode = codeGenerator.GenerateMigration(
             "Migrations",           // namespace (placeholder, will be replaced)
             "SquashedMigration",    // name (placeholder, will be replaced)
