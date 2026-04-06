@@ -19,16 +19,18 @@ try
     // 0. Explicitly load the user's assembly — project references alone don't guarantee it's in the AppDomain
     var userAssembly = System.Reflection.Assembly.Load(userAssemblyName);
 
-    // 1. Find the DbContext type
-    var dbContextType = AppDomain.CurrentDomain.GetAssemblies()
+    // 1. Find the DbContext type (try FullName first, fall back to Name for unqualified types)
+    var allTypes = AppDomain.CurrentDomain.GetAssemblies()
         .SelectMany(a => { try { return a.GetTypes(); } catch { return []; } })
-        .FirstOrDefault(t => t.FullName == dbContextTypeName)
+        .ToList();
+
+    var dbContextType = allTypes.FirstOrDefault(t => t.FullName == dbContextTypeName)
+        ?? allTypes.FirstOrDefault(t => t.Name == dbContextTypeName && t.IsSubclassOf(typeof(DbContext)))
         ?? throw new InvalidOperationException($"Could not find DbContext type: {dbContextTypeName}");
 
-    // 2. Find the migration type
-    var migrationType = AppDomain.CurrentDomain.GetAssemblies()
-        .SelectMany(a => { try { return a.GetTypes(); } catch { return []; } })
-        .FirstOrDefault(t => t.FullName == migrationTypeName)
+    // 2. Find the migration type (try FullName first, fall back to Name)
+    var migrationType = allTypes.FirstOrDefault(t => t.FullName == migrationTypeName)
+        ?? allTypes.FirstOrDefault(t => t.Name == migrationTypeName && t.IsSubclassOf(typeof(Migration)))
         ?? throw new InvalidOperationException($"Could not find migration type: {migrationTypeName}");
 
     // 3. Create a DbContext instance to get design-time services
