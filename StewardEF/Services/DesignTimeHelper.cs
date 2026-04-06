@@ -22,6 +22,7 @@ internal static class DesignTimeHelper
         public required string EfCoreVersion { get; init; }
         public required string DbContextFullTypeName { get; init; }
         public required string MigrationFullTypeName { get; init; }
+        public required string UserAssemblyName { get; init; }
     }
 
     /// <summary>
@@ -71,13 +72,17 @@ internal static class DesignTimeHelper
             return null;
         }
 
+        var assemblyName = ExtractAssemblyName(projectContent)
+                          ?? Path.GetFileNameWithoutExtension(projectPath);
+
         return new ProjectContext
         {
             ProjectPath = projectPath,
             TargetFramework = tfm,
             EfCoreVersion = efVersion,
             DbContextFullTypeName = dbContextType,
-            MigrationFullTypeName = migrationFullType
+            MigrationFullTypeName = migrationFullType,
+            UserAssemblyName = assemblyName
         };
     }
 
@@ -144,7 +149,8 @@ internal static class DesignTimeHelper
         // Fill in the program template
         var programContent = programTemplate
             .Replace("{DbContextFullTypeName}", context.DbContextFullTypeName)
-            .Replace("{MigrationFullTypeName}", context.MigrationFullTypeName);
+            .Replace("{MigrationFullTypeName}", context.MigrationFullTypeName)
+            .Replace("{UserAssemblyName}", context.UserAssemblyName);
 
         File.WriteAllText(Path.Combine(tempDir, "Program.cs"), programContent);
     }
@@ -205,6 +211,15 @@ internal static class DesignTimeHelper
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Extracts the AssemblyName from a .csproj file, or returns null to fall back to filename.
+    /// </summary>
+    internal static string? ExtractAssemblyName(string csprojContent)
+    {
+        var match = Regex.Match(csprojContent, @"<AssemblyName>([^<]+)</AssemblyName>");
+        return match.Success ? match.Groups[1].Value.Trim() : null;
     }
 
     /// <summary>

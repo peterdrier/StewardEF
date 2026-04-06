@@ -11,10 +11,14 @@ using Microsoft.Extensions.DependencyInjection;
 // --- Configuration injected by StewardEF ---
 var dbContextTypeName = "{DbContextFullTypeName}";
 var migrationTypeName = "{MigrationFullTypeName}";
+var userAssemblyName = "{UserAssemblyName}";
 // --- End configuration ---
 
 try
 {
+    // 0. Explicitly load the user's assembly — project references alone don't guarantee it's in the AppDomain
+    var userAssembly = System.Reflection.Assembly.Load(userAssemblyName);
+
     // 1. Find the DbContext type
     var dbContextType = AppDomain.CurrentDomain.GetAssemblies()
         .SelectMany(a => { try { return a.GetTypes(); } catch { return []; } })
