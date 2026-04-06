@@ -24,6 +24,11 @@ internal static class SqlOperationClassifier
     {
         public List<ClassifiedSqlOperation> Preserved { get; init; } = [];
         public List<ClassifiedSqlOperation> Discarded { get; init; } = [];
+        /// <summary>
+        /// Down() SQL operations corresponding to the preserved Up() operations.
+        /// Extracted from the original migrations' Down() methods in reverse order.
+        /// </summary>
+        public List<ClassifiedSqlOperation> PreservedDown { get; init; } = [];
     }
 
     /// <summary>
@@ -66,6 +71,24 @@ internal static class SqlOperationClassifier
                 else
                 {
                     result.Discarded.Add(classified);
+                }
+            }
+
+            // Also extract Down() SQL for preserved operations (rollback logic)
+            var downSqlCalls = ExtractSqlCalls(content, "Down");
+            foreach (var (sqlText, fullCall) in downSqlCalls)
+            {
+                var classification = ClassifySql(sqlText, trackedTables);
+                if (classification == SqlClassification.DdlOnUntrackedObject ||
+                    classification == SqlClassification.Unknown)
+                {
+                    result.PreservedDown.Add(new ClassifiedSqlOperation
+                    {
+                        SqlText = sqlText,
+                        MigrationBuilderCall = fullCall,
+                        Classification = classification,
+                        SourceFile = Path.GetFileName(filePath)
+                    });
                 }
             }
         }

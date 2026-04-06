@@ -346,6 +346,35 @@ internal class SquashMigrationsCommand : Command<SquashMigrationsCommand.Setting
             }
         }
 
+        // Prepend preserved SQL operations to Down() method (rollback for custom SQL)
+        if (classificationResult.PreservedDown.Count > 0)
+        {
+            var sqlPrepend = new StringBuilder();
+            sqlPrepend.AppendLine("            // Preserved SQL rollback operations from original migrations");
+            foreach (var op in classificationResult.PreservedDown.AsEnumerable().Reverse())
+            {
+                sqlPrepend.AppendLine($"            // From: {op.SourceFile}");
+                sqlPrepend.AppendLine($"            {op.MigrationBuilderCall}");
+            }
+            sqlPrepend.AppendLine();
+
+            // Insert after the opening brace of the Down() method
+            var downSignature = "protected override void Down(MigrationBuilder migrationBuilder)";
+            var downSigIndex = migrationCode.IndexOf(downSignature, StringComparison.Ordinal);
+            if (downSigIndex >= 0)
+            {
+                var openBrace = migrationCode.IndexOf('{', downSigIndex + downSignature.Length);
+                if (openBrace >= 0)
+                {
+                    var insertPos = migrationCode.IndexOf('\n', openBrace);
+                    if (insertPos >= 0)
+                    {
+                        migrationCode = migrationCode.Insert(insertPos + 1, sqlPrepend.ToString());
+                    }
+                }
+            }
+        }
+
         // Write the squashed migration file
         File.WriteAllText(targetMigrationFile, migrationCode);
 
