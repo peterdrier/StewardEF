@@ -141,6 +141,17 @@ internal static class MigrationFileManager
         return sql.Trim();
     }
 
+    /// <summary>
+    /// Gets the designer file path for a given migration file path.
+    /// Safe against paths containing ".cs" in directory components.
+    /// </summary>
+    internal static string GetDesignerFilePath(string migrationFilePath)
+    {
+        var directory = Path.GetDirectoryName(migrationFilePath)!;
+        var fileNameWithoutExt = Path.GetFileNameWithoutExtension(migrationFilePath);
+        return Path.Combine(directory, fileNameWithoutExt + ".Designer.cs");
+    }
+
     internal static string ExtractMigrationClassName(string migrationFileName)
     {
         // EF migration format: YYYYMMDDHHMMSS_MigrationName

@@ -245,7 +245,7 @@ internal class SquashMigrationsCommand : Command<SquashMigrationsCommand.Setting
 
         // Phase 2: Determine Target Migration
         var targetMigrationFile = migrationFiles.Last();
-        var targetDesignerFile = targetMigrationFile.Replace(".cs", ".Designer.cs");
+        var targetDesignerFile = MigrationFileManager.GetDesignerFilePath(targetMigrationFile);
 
         if (!File.Exists(targetDesignerFile))
         {
@@ -270,7 +270,7 @@ internal class SquashMigrationsCommand : Command<SquashMigrationsCommand.Setting
         foreach (var file in migrationFiles)
         {
             savedSources[file] = File.ReadAllText(file);
-            var designer = file.Replace(".cs", ".Designer.cs");
+            var designer = MigrationFileManager.GetDesignerFilePath(file);
             if (File.Exists(designer))
                 savedSources[designer] = File.ReadAllText(designer);
         }
@@ -394,7 +394,7 @@ internal class SquashMigrationsCommand : Command<SquashMigrationsCommand.Setting
             if (!string.Equals(file, targetMigrationFile, StringComparison.OrdinalIgnoreCase))
             {
                 filesToDelete.Add(file);
-                var designer = file.Replace(".cs", ".Designer.cs");
+                var designer = MigrationFileManager.GetDesignerFilePath(file);
                 if (File.Exists(designer))
                     filesToDelete.Add(designer);
             }
