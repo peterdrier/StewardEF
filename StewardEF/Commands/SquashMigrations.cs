@@ -375,19 +375,12 @@ internal class SquashMigrationsCommand : Command<SquashMigrationsCommand.Setting
             }
         }
 
-        // Write the squashed migration file
-        File.WriteAllText(targetMigrationFile, migrationCode);
-
-        // Write/update the designer file — keep the target's designer content but update the migration attribute
+        // Write the squashed migration file and clean up, with rollback on failure
         var newDesignerContent = designerContent;
-        // Ensure the [Migration] attribute has the correct ID
         newDesignerContent = Regex.Replace(newDesignerContent,
             @"\[Migration\(\s*""[^""]*""\s*\)\]",
             $"[Migration(\"{targetMigrationId}\")]");
 
-        File.WriteAllText(targetDesignerFile, newDesignerContent);
-
-        // Phase 7: Cleanup — delete all squashed migration files except the target
         var filesToDelete = new List<string>();
         foreach (var file in migrationFiles)
         {
@@ -400,9 +393,30 @@ internal class SquashMigrationsCommand : Command<SquashMigrationsCommand.Setting
             }
         }
 
-        foreach (var file in filesToDelete)
+        try
         {
-            File.Delete(file);
+            File.WriteAllText(targetMigrationFile, migrationCode);
+            File.WriteAllText(targetDesignerFile, newDesignerContent);
+
+            foreach (var file in filesToDelete)
+            {
+                File.Delete(file);
+            }
+        }
+        catch (Exception ex)
+        {
+            AnsiConsole.MarkupLine($"[red]Error during file write/cleanup: {ex.Message}[/]");
+            AnsiConsole.MarkupLine("[yellow]Restoring original migration files...[/]");
+
+            // Restore all files from savedSources
+            foreach (var (path, content) in savedSources)
+            {
+                try { File.WriteAllText(path, content); }
+                catch { /* best effort */ }
+            }
+
+            AnsiConsole.MarkupLine("[yellow]Original files restored. No changes were made.[/]");
+            return;
         }
 
         // Phase 8: Fixup Script
