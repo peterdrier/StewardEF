@@ -48,8 +48,31 @@ try
     }
     else
     {
-        // Try parameterless constructor
-        dbContext = (DbContext)Activator.CreateInstance(dbContextType)!;
+        // Try parameterless constructor first
+        var parameterlessCtor = dbContextType.GetConstructor(Type.EmptyTypes);
+        if (parameterlessCtor != null)
+        {
+            dbContext = (DbContext)parameterlessCtor.Invoke(null)!;
+        }
+        else
+        {
+            // Try DbContextOptions<T> constructor (common ASP.NET Core pattern)
+            var optionsType = typeof(DbContextOptions<>).MakeGenericType(dbContextType);
+            var optionsCtor = dbContextType.GetConstructor(new[] { optionsType });
+            if (optionsCtor != null)
+            {
+                var optionsBuilder = (DbContextOptionsBuilder)Activator.CreateInstance(
+                    typeof(DbContextOptionsBuilder<>).MakeGenericType(dbContextType))!;
+                dbContext = (DbContext)optionsCtor.Invoke(new object[] { optionsBuilder.Options })!;
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    $"Cannot create DbContext '{dbContextType.FullName}'. " +
+                    "No parameterless constructor or DbContextOptions<T> constructor found. " +
+                    "Please implement IDesignTimeDbContextFactory<T> in your project.");
+            }
+        }
     }
 
     using (dbContext)
