@@ -17,12 +17,16 @@ app.Configure(config =>
     config.SetApplicationName("steward");
 
     config.AddCommand<SquashMigrationsCommand>("squash")
-        .WithDescription("Squashes EF migrations into the first migration.")
+        .WithDescription("Squashes EF migrations into a single migration.")
         .WithExample(new[] { "squash", "path/to/migrations" })
         .WithExample(new[] { "squash", "path/to/migrations", "-y", "2023" })
         .WithExample(new[] { "squash", "path/to/migrations", "-t", "20230615000000_AddUserTable" })
         .WithExample(new[] { "squash", "path/to/migrations", "-t", "AddUserTable" })
-        .WithExample(new[] { "squash", "path/to/migrations", "--skip-sql" });
+        .WithExample(new[] { "squash", "path/to/migrations", "--skip-sql" })
+        .WithExample(new[] { "squash", "path/to/migrations", "--differ" })
+        .WithExample(new[] { "squash", "path/to/migrations", "--differ", "-t", "AddUserTable" })
+        .WithExample(new[] { "squash", "path/to/migrations", "--differ", "-p", "path/to/Project.csproj" })
+        .WithExample(new[] { "squash", "path/to/migrations", "--differ", "--fixup-script", "fixup.sql" });
 
     config.AddCommand<ConvertToSqlCommand>("convert-to-sql")
         .WithDescription("Converts a migration to use SQL scripts instead of C# code.")

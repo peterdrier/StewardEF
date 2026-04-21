@@ -1,0 +1,155 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Design;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
+
+// --- Configuration injected by StewardEF ---
+var dbContextTypeName = "{DbContextFullTypeName}";
+var migrationTypeName = "{MigrationFullTypeName}";
+var userAssemblyName = "{UserAssemblyName}";
+// --- End configuration ---
+
+try
+{
+    // 0. Explicitly load the user's assembly — project references alone don't guarantee it's in the AppDomain
+    var userAssembly = System.Reflection.Assembly.Load(userAssemblyName);
+
+    // 1. Find the DbContext type (try FullName first, fall back to Name for unqualified types)
+    var allTypes = AppDomain.CurrentDomain.GetAssemblies()
+        .SelectMany(a => { try { return a.GetTypes(); } catch { return []; } })
+        .ToList();
+
+    var dbContextType = allTypes.FirstOrDefault(t => t.FullName == dbContextTypeName)
+        ?? allTypes.FirstOrDefault(t => t.Name == dbContextTypeName && t.IsSubclassOf(typeof(DbContext)))
+        ?? throw new InvalidOperationException($"Could not find DbContext type: {dbContextTypeName}");
+
+    // 2. Find the migration type (try FullName first, fall back to Name)
+    var migrationType = allTypes.FirstOrDefault(t => t.FullName == migrationTypeName)
+        ?? allTypes.FirstOrDefault(t => t.Name == migrationTypeName && t.IsSubclassOf(typeof(Migration)))
+        ?? throw new InvalidOperationException($"Could not find migration type: {migrationTypeName}");
+
+    // 3. Create a DbContext instance to get design-time services
+    var designTimeFactory = AppDomain.CurrentDomain.GetAssemblies()
+        .SelectMany(a => { try { return a.GetTypes(); } catch { return []; } })
+        .Where(t => typeof(IDesignTimeDbContextFactory<>).MakeGenericType(dbContextType).IsAssignableFrom(t))
+        .FirstOrDefault();
+
+    DbContext dbContext;
+    if (designTimeFactory != null)
+    {
+        var factory = Activator.CreateInstance(designTimeFactory)!;
+        var createMethod = designTimeFactory.GetMethod("CreateDbContext")!;
+        dbContext = (DbContext)createMethod.Invoke(factory, new object[] { Array.Empty<string>() })!;
+    }
+    else
+    {
+        // Try parameterless constructor first
+        var parameterlessCtor = dbContextType.GetConstructor(Type.EmptyTypes);
+        if (parameterlessCtor != null)
+        {
+            dbContext = (DbContext)parameterlessCtor.Invoke(null)!;
+        }
+        else
+        {
+            // Try DbContextOptions<T> constructor (common ASP.NET Core pattern)
+            var optionsType = typeof(DbContextOptions<>).MakeGenericType(dbContextType);
+            var optionsCtor = dbContextType.GetConstructor(new[] { optionsType });
+            if (optionsCtor != null)
+            {
+                var optionsBuilder = (DbContextOptionsBuilder)Activator.CreateInstance(
+                    typeof(DbContextOptionsBuilder<>).MakeGenericType(dbContextType))!;
+                dbContext = (DbContext)optionsCtor.Invoke(new object[] { optionsBuilder.Options })!;
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    $"Cannot create DbContext '{dbContextType.FullName}'. " +
+                    "No parameterless constructor or DbContextOptions<T> constructor found. " +
+                    "Please implement IDesignTimeDbContextFactory<T> in your project.");
+            }
+        }
+    }
+
+    using (dbContext)
+    {
+        // 4. Get the runtime service provider (has IMigrationsModelDiffer)
+        var runtimeServices = ((IInfrastructure<IServiceProvider>)dbContext).Instance;
+        var differ = runtimeServices.GetRequiredService<IMigrationsModelDiffer>();
+
+        // 5. Build design-time services (has IMigrationsCodeGenerator)
+        // The code generator is design-time only and not in the runtime service provider.
+        var designTimeServices = new ServiceCollection();
+        // Copy runtime services needed by the design-time layer
+        designTimeServices.AddEntityFrameworkDesignTimeServices();
+        // Add provider-specific design-time services by looking for IDesignTimeServices on the provider assembly
+        var providerAssembly = runtimeServices.GetRequiredService<IDatabaseProvider>().GetType().Assembly;
+        var designTimeServicesType = providerAssembly.GetTypes()
+            .FirstOrDefault(t => typeof(IDesignTimeServices).IsAssignableFrom(t) && !t.IsAbstract);
+        if (designTimeServicesType != null)
+        {
+            var providerDesignTimeServices = (IDesignTimeServices)Activator.CreateInstance(designTimeServicesType)!;
+            providerDesignTimeServices.ConfigureDesignTimeServices(designTimeServices);
+        }
+        // Also register the DbContext options so the code generator knows the provider
+        designTimeServices.AddSingleton(dbContext.GetType(), dbContext);
+        designTimeServices.AddSingleton<DbContext>(dbContext);
+        var designTimeSp = designTimeServices.BuildServiceProvider();
+        var codeGenerator = designTimeSp.GetRequiredService<IMigrationsCodeGenerator>();
+
+        // 6. Load the target migration's model via BuildTargetModel
+        var migration = (Migration)Activator.CreateInstance(migrationType)!;
+        var buildTargetModel = migrationType.GetMethod("BuildTargetModel",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            ?? throw new InvalidOperationException("Could not find BuildTargetModel method on migration type");
+
+        var modelBuilder = new ModelBuilder();
+        buildTargetModel.Invoke(migration, new object[] { modelBuilder });
+        var targetModel = modelBuilder.FinalizeModel();
+
+        // Initialize the relational model
+        var runtimeInitializer = runtimeServices.GetRequiredService<IModelRuntimeInitializer>();
+        targetModel = (IModel)runtimeInitializer.Initialize(targetModel);
+
+        // 7. Generate operations
+        var upOperations = differ.GetDifferences(null, targetModel.GetRelationalModel());
+        var downOperations = differ.GetDifferences(targetModel.GetRelationalModel(), null);
+
+        // 8. Generate C# code
+        var upCode = codeGenerator.GenerateMigration(
+            "Migrations",           // namespace (placeholder, will be replaced)
+            "SquashedMigration",    // name (placeholder, will be replaced)
+            upOperations,
+            downOperations);
+
+        // 8. Output as JSON
+        var output = new
+        {
+            Success = true,
+            MigrationCode = upCode,
+        };
+
+        Console.WriteLine("---STEWARD_OUTPUT_START---");
+        Console.WriteLine(JsonSerializer.Serialize(output, new JsonSerializerOptions { WriteIndented = false }));
+        Console.WriteLine("---STEWARD_OUTPUT_END---");
+    }
+}
+catch (Exception ex)
+{
+    var output = new
+    {
+        Success = false,
+        Error = ex.ToString()
+    };
+
+    Console.WriteLine("---STEWARD_OUTPUT_START---");
+    Console.WriteLine(JsonSerializer.Serialize(output, new JsonSerializerOptions { WriteIndented = false }));
+    Console.WriteLine("---STEWARD_OUTPUT_END---");
+
+    Environment.Exit(1);
+}

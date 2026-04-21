@@ -31,6 +31,11 @@
     </ItemGroup>
 
     <ItemGroup>
+      <EmbeddedResource Include="Templates\HelperProject.csproj.template" />
+      <EmbeddedResource Include="Templates\HelperProgram.cs.template" />
+    </ItemGroup>
+
+    <ItemGroup>
       <PackageReference Include="Spectre.Console" Version="0.53.0" />
       <PackageReference Include="Spectre.Console.Cli" Version="0.53.0" />
     </ItemGroup>
